@@ -89,6 +89,25 @@ def test_dotless_i_is_not_replaced_by_dotted_i_correction():
     assert corrected[1]["words"][1]["word"] == "kır"
 
 
+@pytest.mark.parametrize("key", ["ışık", "Işık"])
+def test_dotless_i_correction_matches_capitalized_and_all_caps_text(key):
+    segments = [
+        {"text": "Işık geldi, IŞIK parladı, İşık kaldı.", "start": 0, "end": 1},
+        {
+            "words": [
+                {"word": "Işık,", "start": 1, "end": 1.5},
+                {"word": "IŞIK!", "start": 1.5, "end": 2.0},
+                {"word": "İşık", "start": 2.0, "end": 2.5},
+            ]
+        },
+    ]
+    corrected = SubtitleGen._apply_corrections(segments, {key: "X"})
+    assert corrected[0]["text"] == "X geldi, X parladı, İşık kaldı."
+    assert corrected[1]["words"][0]["word"] == "X,"
+    assert corrected[1]["words"][1]["word"] == "X!"
+    assert corrected[1]["words"][2]["word"] == "İşık"
+
+
 def test_caption_json_writes_utf8_without_ascii_escaping(tmp_path):
     output = tmp_path / "captions.caption.json"
     result = SubtitleGen().execute({

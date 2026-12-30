@@ -203,9 +203,16 @@ class SubtitleGen(BaseTool):
         return "".join(parts)
 
     @staticmethod
-    def _fold_correction_key(text: str) -> str:
-        """Lowercase text for correction lookup while folding Turkish İ / i\u0307 to i."""
-        return text.replace("\u0130", "i").lower().replace("i\u0307", "i")
+    def _fold_correction_key(text: str, *, dotless_i: bool = False) -> str:
+        """Lowercase text for correction lookup while folding Turkish İ / i\u0307 to i.
+
+        When ``dotless_i`` is True, ASCII ``I`` is folded to Turkish dotless ``ı``
+        so capitalized forms (e.g. ``Işık``, ``IŞIK``) match dotless-``ı`` keys.
+        """
+        folded = text.replace("\u0130", "i")
+        if dotless_i:
+            folded = folded.replace("I", "\u0131")
+        return folded.lower().replace("i\u0307", "i")
 
     @staticmethod
     def _segment_correction_pattern(folded_key: str) -> str:
@@ -228,7 +235,10 @@ class SubtitleGen(BaseTool):
         """
         import copy
 
-        corr = {SubtitleGen._fold_correction_key(k): v for k, v in corrections.items()}
+        corr = {
+            SubtitleGen._fold_correction_key(k, dotless_i="\u0131" in k): v
+            for k, v in corrections.items()
+        }
         result = copy.deepcopy(segments)
 
         for seg in result:
@@ -242,6 +252,12 @@ class SubtitleGen(BaseTool):
                 stripped = SubtitleGen._fold_correction_key(core)
                 if stripped in corr:
                     w["word"] = corr[stripped] + trailing
+                else:
+                    dotless_stripped = SubtitleGen._fold_correction_key(
+                        core, dotless_i=True
+                    )
+                    if "\u0131" in dotless_stripped and dotless_stripped in corr:
+                        w["word"] = corr[dotless_stripped] + trailing
             # Also fix segment-level text
             if "text" in seg and words:
                 seg["text"] = SubtitleGen._join_tokens([w["word"] for w in words])
@@ -251,11 +267,15 @@ class SubtitleGen(BaseTool):
                 for wrong, right in corr.items():
                     if not wrong:
                         continue
+                    has_dotless_i = "\u0131" in wrong
                     seg["text"] = _re.sub(
                         SubtitleGen._segment_correction_pattern(wrong),
-                        lambda match, expected=wrong, replacement=right: (
+                        lambda match, expected=wrong, replacement=right, dotless_i=has_dotless_i: (
                             replacement
-                            if SubtitleGen._fold_correction_key(match.group(0)) == expected
+                            if SubtitleGen._fold_correction_key(
+                                match.group(0), dotless_i=dotless_i
+                            )
+                            == expected
                             else match.group(0)
                         ),
                         seg["text"],
